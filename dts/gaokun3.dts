@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: BSD-2-Clause
+/*
+ * Huawei MateBook E Go 2022 Performance Edition (GK-W76 / gaokun3) minimal DTS.
+ */
+
+/dts-v1/;
+
+/include/ "sc8280xp.dtsi"
+
+/ {
+	model = "Huawei MateBook E Go (SC8280XP)";
+	compatible = "huawei,gaokun3", "qcom,sc8280xp";
+
+	/*
+	 * Nominal 16 GiB DRAM span starting at 0x80000000.
+	 * DarwinBoot populates /chosen/darwinboot-memory-excluded from the live
+	 * UEFI memory map so firmware reservations and bank holes are excluded.
+	 */
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x4 0x0>;
+	};
+};
