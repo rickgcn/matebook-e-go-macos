@@ -213,7 +213,7 @@ def build_libpthread(sdk: str) -> None:
             '-mkernel', '-ffreestanding', '-fno-builtin', '-fno-stack-check',
             '-std=gnu11', '-fblocks', '-O2', '-mno-implicit-float',
             '-DKERNEL=1', '-DKERNEL_PRIVATE=1', '-DXNU_KERNEL_PRIVATE=1',
-            '-DMACH_KERNEL_PRIVATE=1', '-DMACH_ASSERT=1', '-DDEBUG=1',
+            '-DMACH_KERNEL_PRIVATE=1', '-DMACH_ASSERT=1', '-DDEBUG=1', '-DARM_LARGE_MEMORY=1',
             '-D__PTHREAD_EXPOSE_INTERNALS__=1', '-DABSOLUTETIME_SCALAR_TYPE=1', '-DNEEDS_SCHED_CALL_T=1',
             '-I', str(work / 'private'), '-I', str(work / 'include'), '-I', str(work),
             '-I', str(framework / 'PrivateHeaders'), '-I', str(framework / 'Headers'),

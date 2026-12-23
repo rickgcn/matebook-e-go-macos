@@ -30,17 +30,19 @@ opd2404-user-va.patch):
  SFLAGS_DEVELOPMENT	=
 --- a/pexpert/pexpert/arm64/BCM2837.h
 +++ b/pexpert/pexpert/arm64/BCM2837.h
-@@ -34,4 +34,13 @@
+@@ -34,4 +34,15 @@
  #define CPMU_PMC_COUNT 10
  #endif /* ! ASSEMBLER */
  
 +#if defined(XNU_ARM64_16K_PAGES) && XNU_ARM64_16K_PAGES
-+/* Optional native 16 KiB CPU granule with independent 47-bit user / 39-bit kernel L1. */
++/* Native 16 KiB CPU granule: full 47-bit L1 under ARM_LARGE_MEMORY, or 47-bit user / 39-bit kernel L1 otherwise. */
 +#undef __ARM64_PMAP_SUBPAGE_L1__
 +#define __ARM_16K_PG__                 1
++#define ARM_PARAMETERIZED_PMAP         1
++#if !defined(ARM_LARGE_MEMORY)
 +#define HAS_ARM_INDEPENDENT_TNSZ       1
 +#define __ARM64_PMAP_KERN_SUBPAGE_L1__ 1
-+#define ARM_PARAMETERIZED_PMAP         1
++#endif
 +#endif
 +
  #endif /* ! _PEXPERT_ARM_BCM2837_H */
@@ -50,7 +52,7 @@ opd2404-user-va.patch):
   */
  .macro create_l1_table_entry
  	and		$3,	$0, #(ARM_PTE_T1_REGION_MASK(TCR_EL1_BOOT))
-+#if defined(XNU_ARM64_16K_PAGES) && XNU_ARM64_16K_PAGES
++#if defined(XNU_ARM64_16K_PAGES) && XNU_ARM64_16K_PAGES && !defined(ARM_LARGE_MEMORY)
 +	// Use the full user L1 index for the physical identity mapping (TTBR0).
 +	and		$4, $0, #(ARM_PTE_T0_REGION_MASK(TCR_EL1_BOOT))
 +	tst		$0, #TTBR_SELECTOR
@@ -65,7 +67,7 @@ opd2404-user-va.patch):
  #include <IOKit/IOHibernatePrivate.h>
  #endif /* HIBERNATION */
  
-+#if defined(XNU_ARM64_16K_PAGES) && XNU_ARM64_16K_PAGES
++#if defined(XNU_ARM64_16K_PAGES) && XNU_ARM64_16K_PAGES && !defined(ARM_LARGE_MEMORY)
 +/* Dynamic root allocations are for TTBR0. TTBR1 is allocated at bootstrap. */
 +#define PMAP_L1_MAX_ENTRY (ARM_PTE_T0_REGION_MASK(TCR_EL1_BOOT) >> ARM_TT_L1_SHIFT)
 +#else
@@ -79,7 +81,7 @@ opd2404-user-va.patch):
  	.pta_va_valid_mask = ARM_PTE_T0_REGION_MASK(TCR_EL1_16KB),
  };
 +
-+#if defined(XNU_ARM64_16K_PAGES) && XNU_ARM64_16K_PAGES
++#if defined(XNU_ARM64_16K_PAGES) && XNU_ARM64_16K_PAGES && !defined(ARM_LARGE_MEMORY)
 +/* TTBR1 uses the same 16 KiB granule and levels, with a shorter 39-bit L1 index. */
 +static const struct page_table_attr bcm2837_16k_kernel_pt_attr = {
 +	.pta_level_info = pmap_table_level_info_16k,
@@ -106,7 +108,7 @@ opd2404-user-va.patch):
  #if ARM_PARAMETERIZED_PMAP
  	kernel_pmap->pmap_pt_attr = native_pt_attr;
  #endif /* ARM_PARAMETERIZED_PMAP */
-+#if defined(XNU_ARM64_16K_PAGES) && XNU_ARM64_16K_PAGES
++#if defined(XNU_ARM64_16K_PAGES) && XNU_ARM64_16K_PAGES && !defined(ARM_LARGE_MEMORY)
 +	kernel_pmap->pmap_pt_attr = &bcm2837_16k_kernel_pt_attr;
 +#endif
  #if HAS_APPLE_PAC

@@ -1,0 +1,28 @@
+Account for block-alignment padding in physmap_end under ARM_LARGE_MEMORY without XNU_MONITOR.
+
+In arm_vm_physmap_init() (!XNU_MONITOR), arm_vm_physmap_slide() is called with
+ARM64_GRANULE_ALLOW_BLOCK, which rounds each segment's virtual address up by up to
+ARM_TT_TWIG_SIZE so its offset matches the physical address, and then asserts that
+the final segment ends within physmap_end. Reserve PTOV_TABLE_SIZE * ARM_TT_TWIG_SIZE
+in physmap_end and physmap_l1_entries just like the !ARM_LARGE_MEMORY path.
+
+--- a/osfmk/arm64/arm_vm_init.c
++++ b/osfmk/arm64/arm_vm_init.c
+@@ -2024,7 +2024,7 @@
+ #endif
+ 
+ #if defined(ARM_LARGE_MEMORY)
+-	unsigned long physmap_l1_entries = ((real_phys_size + ARM64_PHYSMAP_SLIDE_RANGE) >> ARM_TT_L1_SHIFT) + 1;
++	unsigned long physmap_l1_entries = ((real_phys_size + ARM64_PHYSMAP_SLIDE_RANGE + (PTOV_TABLE_SIZE * ARM_TT_TWIG_SIZE)) >> ARM_TT_L1_SHIFT) + 1;
+ 	physmap_base = VM_MIN_KERNEL_ADDRESS - (physmap_l1_entries << ARM_TT_L1_SHIFT);
+ #else
+ 	physmap_base = phystokv(args->topOfKernelData);
+@@ -2053,7 +2053,7 @@
+ #if defined(ARM_LARGE_MEMORY)
+ 	/* For large memory systems with no PPL such as virtual machines */
+ 	static_memory_end = phystokv(args->topOfKernelData);
+-	physmap_end = physmap_base + real_phys_size;
++	physmap_end = physmap_base + real_phys_size + (PTOV_TABLE_SIZE * ARM_TT_TWIG_SIZE);
+ #else
+ 	static_memory_end = physmap_base + mem_size + (PTOV_TABLE_SIZE * ARM_TT_TWIG_SIZE); // worst possible case for block alignment
+ 	physmap_end = physmap_base + real_phys_size + (PTOV_TABLE_SIZE * ARM_TT_TWIG_SIZE);

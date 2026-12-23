@@ -63,9 +63,9 @@ jobs:
             build/xnu
             build/availability
             build/firehose
-          key: xnu-build-${{ hashFiles('config/profile-26c91.env', 'patches/xnu/*.patch') }}
+          key: xnu-build-lm-${{ hashFiles('config/profile-26c91.env', 'patches/xnu/*.patch', 'tools/build-xnu.sh') }}
           restore-keys: |
-            xnu-build-
+            xnu-build-lm-
 
       - name: Fetch pinned upstream repositories
         run: bash tools/fetch-refs.sh --scope kernel
