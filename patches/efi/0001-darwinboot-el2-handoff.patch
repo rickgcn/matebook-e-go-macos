@@ -1,0 +1,140 @@
+diff --git a/DarwinBootPkg/Driver/Entry.S b/DarwinBootPkg/Driver/Entry.S
+index 1a89f0c..0000000 100644
+--- a/DarwinBootPkg/Driver/Entry.S
++++ b/DarwinBootPkg/Driver/Entry.S
+@@ -25,9 +25,15 @@ ASM_FUNC(DarwinFlush)
+   ret
+ 
+ // x0=boot_args PA, x1=entry PA, x2=owned PA, x3=owned size, x4=frame buffer
+-// PA (0 for none), x5=its size in bytes. EL1 only.
++// PA (0 for none), x5=its size in bytes. EL1 or EL2; requires VA == PA.
+ ASM_FUNC(DarwinEnter)
+   msr daifset, #15
++  mrs x16, CurrentEL
++  cmp x16, #4
++  b.eq .Ldarwin_enter_common
++  cmp x16, #8
++  b.ne .Ldarwin_enter_halt
++.Ldarwin_enter_common:
+   mrs x6, ctr_el0
+   ubfx x6, x6, #16, #4
+   mov x7, #4
+@@ -35,6 +41,7 @@ ASM_FUNC(DarwinEnter)
+   sub x7, x6, #1
+   // Paint and flush a 24x24 green square (BGRA 0xFF00FF00) in the bottom-right
+   // corner (slot 0 of 3: x=width-120, y=height-48; 12px gap, 24px edge margin)
++  // at EL1, or a cyan square (BGRA 0xFF00FFFF) when handing off from EL2,
+   // before cache maintenance, MMU shutdown and the branch to the kernel.
+   cbz x4, 2f
+   ldr x9, [x0, #0x38]
+@@ -48,6 +55,10 @@ ASM_FUNC(DarwinEnter)
+   madd x11, x11, x9, x4
+   add x11, x11, x10, lsl #2
+   mov w12, #0xFF00
++  cmp x16, #8
++  b.ne .Ldarwin_color_ready
++  mov w12, #0xFFFF
++.Ldarwin_color_ready:
+   movk w12, #0xFF00, lsl #16
+   mov x10, #24
+ 3:
+@@ -81,6 +92,8 @@ ASM_FUNC(DarwinEnter)
+   ic iallu
+   dsb sy
+   isb
++  cmp x16, #8
++  b.eq .Ldarwin_enter_el2
+   mrs x4, sctlr_el1
+   bic x4, x4, #1
+   bic x4, x4, #4
+@@ -91,3 +104,90 @@ ASM_FUNC(DarwinEnter)
+   dsb sy
+   isb
+   br x1
++
++.Ldarwin_enter_el2:
++  // Keep the current VHE layout until address translation is disabled.
++  mrs x4, sctlr_el2
++  bic x4, x4, #1
++  bic x4, x4, #4
++  bic x4, x4, #0x1000
++  msr sctlr_el2, x4
++  isb
++  tlbi alle2
++  dsb sy
++  isb
++
++  // AArch64 EL1 with native PAC; clear VHE, stage 2 and HCR traps.
++  mov x4, #(1 << 31)
++  orr x4, x4, #(1 << 40)
++  orr x4, x4, #(1 << 41)
++  msr hcr_el2, x4
++  isb
++  mrs x4, hcr_el2
++  tbnz x4, #34, .Ldarwin_enter_halt
++
++  // Non-VHE SCTLR_EL2 RES1 baseline, with MMU and caches off.
++  mov x4, #0x0830
++  movk x4, #0x30c5, lsl #16
++  msr sctlr_el2, x4
++  isb
++
++  // Allow EL1 counter/timer, CPACR and FP/SIMD access.
++  mov x4, #3
++  msr cnthctl_el2, x4
++  msr cntvoff_el2, xzr
++  mov x4, #0x33ff
++  msr cptr_el2, x4
++
++  // Clear debug traps and expose the implemented PMU counters.
++  mov x4, xzr
++  mrs x5, id_aa64dfr0_el1
++  ubfx x5, x5, #8, #4
++  cbz x5, .Ldarwin_enter_mdcr
++  cmp x5, #15
++  b.eq .Ldarwin_enter_mdcr
++  mrs x4, pmcr_el0
++  ubfx x4, x4, #11, #5
++.Ldarwin_enter_mdcr:
++  msr mdcr_el2, x4
++
++  // Present the physical CPU identity to EL1.
++  mrs x4, midr_el1
++  msr vpidr_el2, x4
++  mrs x4, mpidr_el1
++  msr vmpidr_el2, x4
++  msr vttbr_el2, xzr
++
++  // Permit the EL1 GICv3 system register interface when implemented.
++  mrs x4, id_aa64pfr0_el1
++  ubfx x4, x4, #24, #4
++  cbz x4, .Ldarwin_enter_gic_done
++  mrs x4, icc_sre_el2
++  orr x4, x4, #1
++  orr x4, x4, #8
++  msr icc_sre_el2, x4
++  isb
++  mrs x4, icc_sre_el2
++  tbz x4, #0, .Ldarwin_enter_halt
++  tbz x4, #3, .Ldarwin_enter_halt
++  msr ich_hcr_el2, xzr
++.Ldarwin_enter_gic_done:
++
++  // XNU installs its own EL1 vectors, stacks, translation tables and keys.
++  mov x4, #0x0800
++  movk x4, #0x30d0, lsl #16
++  msr sctlr_el1, x4
++  isb
++  tlbi alle1
++  dsb sy
++  isb
++
++  // Preserve x0=boot_args PA and enter x1=kernel entry PA at EL1h.
++  msr elr_el2, x1
++  mov x4, #0x3c5
++  msr spsr_el2, x4
++  eret
++
++.Ldarwin_enter_halt:
++  wfe
++  b .Ldarwin_enter_halt
