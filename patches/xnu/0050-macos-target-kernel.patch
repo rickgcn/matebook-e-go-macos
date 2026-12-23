@@ -65,7 +65,7 @@ diff --git a/osfmk/vm/vm_compressor_backing_store.c b/osfmk/vm/vm_compressor_bac
 index 96f36cc..02c6dde 100644
 --- a/osfmk/vm/vm_compressor_backing_store.c
 +++ b/osfmk/vm/vm_compressor_backing_store.c
-@@ -172,7 +172,19 @@ boolean_t vm_swap_force_defrag = FALSE, vm_swap_force_reclaim = FALSE;
+@@ -172,7 +172,24 @@ boolean_t vm_swap_force_defrag = FALSE, vm_swap_force_reclaim = FALSE;
  
  #else /* !XNU_TARGET_OS_OSX */
  
@@ -81,6 +81,11 @@ index 96f36cc..02c6dde 100644
 +#define VM_SWAP_MIN_VOLUME_CAPACITY (128ULL * (1ULL << 30))
 +#else
  #define VM_MAX_SWAP_FILE_NUM            100
++#if CONFIG_JETSAM
++#define VM_MAX_SWAP_FILE_SWAP_ENABLED_NUM (64ULL * (1ULL << 30) / MAX_SWAP_FILE_SIZE)
++#define VM_MIN_SWAP_FILE_SWAP_ENABLED_NUM (16ULL * (1ULL << 30) / MAX_SWAP_FILE_SIZE)
++#define VM_SWAP_MIN_VOLUME_CAPACITY (128ULL * (1ULL << 30))
++#endif
 +#endif
  #define VM_SWAPFILE_DELAYED_TRIM_MAX    128
  
