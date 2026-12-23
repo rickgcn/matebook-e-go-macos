@@ -1,0 +1,118 @@
+Drop secondary CPUs from EL2 to EL1h on reset and flush pre-MMU boot state.
+
+When an EL2 hypervisor is torn down prior to kernel handoff, PSCI CPU_ON
+brings secondary cores out of reset at EL2 with default trap registers.
+On BCM2837 targets, check CurrentEL at reset_vector and transition from EL2
+to EL1h with native PAC (HCR_EL2.RW | APK | API), zeroed CNTVOFF_EL2,
+physical MIDR/MPIDR pass-through, and EL1 GICv3 system register access
+enabled before running the EL1 reset path.
+
+Also flush cpu_ttep (and native_pac_keys when HAS_NATIVE_PAC is enabled) to
+the point of coherency in cpu_start() so secondary cores reading them before
+enabling their MMU and data caches always observe valid values.
+
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -125,6 +125,86 @@
+ 	.align	7
+ 	.globl EXT(reset_vector)
+ LEXT(reset_vector)
++#if defined(BCM2837)
++	// On EL2-capable platforms (e.g. after hypervisor teardown), PSCI CPU_ON
++	// starts secondary cores at EL2 with default trap registers. Drop cleanly
++	// to EL1h before running the EL1 reset vector.
++	mrs		x4, CurrentEL
++	cmp		x4, #(2 << 2)
++	b.ne	Lreset_at_el1
++	msr		DAIFSet, #(DAIFSC_ALL)
++	mrs		x4, SCTLR_EL2
++	bic		x4, x4, #1
++	bic		x4, x4, #4
++	bic		x4, x4, #0x1000
++	msr		SCTLR_EL2, x4
++	isb
++	tlbi	alle2
++	dsb		sy
++	isb
++
++	// AArch64 EL1 with native PAC (RW | APK | API); clear VHE and stage-2 traps.
++	MOV64	x4, 0x0000030080000000
++	msr		HCR_EL2, x4
++	isb
++
++	// Non-VHE SCTLR_EL2 RES1 baseline with MMU and caches disabled.
++	MOV64	x4, 0x30c50830
++	msr		SCTLR_EL2, x4
++	isb
++
++	// Allow EL1 counter/timer, CPACR and FP/SIMD access; zero virtual offset.
++	mov		x4, #3
++	msr		CNTHCTL_EL2, x4
++	msr		CNTVOFF_EL2, xzr
++	mov		x4, #0x33ff
++	msr		CPTR_EL2, x4
++
++	// Clear debug traps and expose implemented PMU counters.
++	mov		x4, xzr
++	mrs		x5, ID_AA64DFR0_EL1
++	ubfx	x5, x5, #8, #4
++	cbz		x5, Lreset_el2_mdcr
++	cmp		x5, #15
++	b.eq	Lreset_el2_mdcr
++	mrs		x4, PMCR_EL0
++	ubfx	x4, x4, #11, #5
++Lreset_el2_mdcr:
++	msr		MDCR_EL2, x4
++
++	// Present physical CPU identity to EL1 and disable stage-2 translation.
++	mrs		x4, MIDR_EL1
++	msr		VPIDR_EL2, x4
++	mrs		x4, MPIDR_EL1
++	msr		VMPIDR_EL2, x4
++	msr		VTTBR_EL2, xzr
++
++	// Permit EL1 GICv3 system register interface when implemented.
++	mrs		x4, ID_AA64PFR0_EL1
++	ubfx	x4, x4, #24, #4
++	cbz		x4, Lreset_el2_gic_done
++	mrs		x4, S3_4_C12_C9_5				// ICC_SRE_EL2
++	orr		x4, x4, #1						// SRE
++	orr		x4, x4, #8						// Enable EL1 ICC_SRE_EL1 access
++	msr		S3_4_C12_C9_5, x4
++	isb
++	msr		S3_4_C12_C11_0, xzr				// ICH_HCR_EL2
++Lreset_el2_gic_done:
++
++	// Establish a clean EL1 SCTLR baseline and enter Lreset_at_el1 at EL1h.
++	MOV64	x4, 0x30d00800
++	msr		SCTLR_EL1, x4
++	isb
++	tlbi	alle1
++	dsb		sy
++	isb
++	adr		x4, Lreset_at_el1
++	msr		ELR_EL2, x4
++	mov		x4, #0x3c5						// EL1h, DAIF masked
++	msr		SPSR_EL2, x4
++	eret
++Lreset_at_el1:
++#endif /* defined(BCM2837) */
+ 	// Preserve x0 for start_first_cpu, if called
+ 	// Unlock the core for debugging
+ 	msr		OSLAR_EL1, xzr
+--- a/osfmk/arm64/cpu.c
++++ b/osfmk/arm64/cpu.c
+@@ -934,6 +934,13 @@
+ 
+ 		flush_dcache((vm_offset_t)&CpuDataEntries[cpu], sizeof(cpu_data_entry_t), FALSE);
+ 		flush_dcache((vm_offset_t)cpu_data_ptr, sizeof(cpu_data_t), FALSE);
++#if defined(BCM2837)
++		flush_dcache((vm_offset_t)&cpu_ttep, sizeof(cpu_ttep), FALSE);
++#if HAS_NATIVE_PAC
++		extern uint64_t native_pac_keys[];
++		flush_dcache((vm_offset_t)native_pac_keys, 11 * sizeof(uint64_t), FALSE);
++#endif /* HAS_NATIVE_PAC */
++#endif /* defined(BCM2837) */
+ #if CONFIG_SPTM
+ 		/**
+ 		 * On SPTM devices, CTRR is configured entirely by the SPTM. Due to this, this logic
