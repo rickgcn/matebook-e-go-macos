@@ -28,7 +28,7 @@ id = "xnu"
 title = "macOS 27.3.1 (26C91) Console Bring-Up"
 type = "xnu"
 path = "Payloads/kernel.macho"
-args = "-v vc-text=1 serial=0 smp=0 debug=0x14e"
+args = "-v vc-text=1 serial=0 smp=1 armcpu-self-ipi=1 debug=0x14e"
 
 [[entry]]
 id = "reset"

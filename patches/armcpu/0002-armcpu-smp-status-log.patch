@@ -1,0 +1,48 @@
+Log secondary CPU bring-up progress and make the running count atomic.
+
+- Use an atomic increment for armcpu_smp_running in initCPU().
+- Log PSCI CPU_ON errors in startCPU().
+- Log each secondary core coming online and the final SMP online total from
+  startThread() so bring-up progress is visible on framebuffer consoles.
+
+--- a/ArmCpu.cpp
++++ b/ArmCpu.cpp
+@@ -937,6 +937,8 @@
+   // Kernels that leave the start to the driver block here until the new core reaches the scheduler; a core that never arrives only
+   // stalls this helper thread. Kernels that start a core when it registers return at once.
+   processor_start (self->machProcessor);
++  printf ("ArmCpu: CPU %u online (MPIDR 0x%x, step=%u, fail=%u)\n", self->logicalId,
++          armcpu_smp_seen_mpidr[self->logicalId], armcpu_smp_step[self->logicalId], armcpu_smp_fail[self->logicalId]);
+   // Once every secondary core has started, the scheduler sets up its cluster edges (Edge migration and steal rules).
+   static uint32_t started = 0;
+   // armcpu-edge=0 leaves the Edge matrix all-disallowed (no thread moves between clusters). On iPadOS 27 the matrix fails the scheduler's
+@@ -952,6 +954,9 @@
+     if (gPsciIdleInstalled && armcpu_psci[1] >= 0x10000 && armcpu_psci[2] >= 0) {
+       __atomic_store_n (&gPsciIdleReady, 1U, __ATOMIC_RELEASE);
+     }
++    printf ("ArmCpu: SMP bring-up complete (%u/%u CPUs running)\n",
++            static_cast<unsigned> (__atomic_load_n (&armcpu_smp_running, __ATOMIC_ACQUIRE) + 1U),
++            static_cast<unsigned> (ml_get_topology_info ()->num_cpus));
+   }
+   thread_terminate (current_thread ());
+ }
+@@ -986,7 +991,7 @@
+     enableCPUTimeBase (true);
+     setCPUState (kIOCPUStateRunning);
+     armcpu_smp_step[logicalId] = 7;
+-    if (boot) { armcpu_smp_running = armcpu_smp_running + 1; }
++    if (boot) { (void)__atomic_add_fetch (&armcpu_smp_running, 1U, __ATOMIC_SEQ_CST); }
+     gCoreAffinity[logicalId & 7] = affinity & 0xff00ffffffULL;
+     __atomic_fetch_or (&gCoreOnlineMask, 1U << (logicalId & 7), __ATOMIC_RELEASE);
+     if (!boot) { restoreSpisAfterSleep (); }
+@@ -1843,6 +1848,10 @@
+   armcpu_smp_step[logicalId] = 4;
+   int64_t result = psciCall (hvc, 0xc4000003ULL, affinity & 0xff00ffffffULL, entry, 0);
+   armcpu_smp_psci_rc[logicalId] = static_cast<int32_t> (result);
++  if (result != 0) {
++    printf ("ArmCpu: PSCI CPU_ON failed for CPU %u (MPIDR 0x%llx): rc=%lld\n",
++            logicalId, static_cast<unsigned long long> (affinity & 0xff00ffffffULL), static_cast<long long> (result));
++  }
+   return result == 0 ? KERN_SUCCESS : KERN_FAILURE;
+ }
+ 
