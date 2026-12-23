@@ -1,0 +1,43 @@
+# Copy to ESP/EFI/UniXNU/unixnu.toml on the external FAT32 USB boot drive.
+# Place tcblaunch.exe at the root of the same FAT32 ESP (\tcblaunch.exe).
+# Note: slbounce.efi hooks ExitBootServices when loaded; restart instead of
+# chainloading another OS from the same UEFI session.
+
+version = 1
+
+[boot]
+timeout = 5
+default = "xnu"
+
+[ui]
+title = "UniXNU (gaokun3 / SC8280XP)"
+
+[kits]
+autoload = false
+
+[[driver]]
+path = "Drivers/DarwinBoot.efi"
+connect = false
+
+[[driver]]
+path = "Drivers/slbounce.efi"
+connect = false
+
+[[entry]]
+id = "xnu"
+title = "macOS 27.3.1 (26C91) Console Bring-Up"
+type = "xnu"
+path = "Payloads/kernel.macho"
+args = "-v vc-text=1 serial=0 smp=0 debug=0x14e"
+
+[[entry]]
+id = "reset"
+title = "Restart"
+type = "action"
+action = "reset"
+
+[[entry]]
+id = "shutdown"
+title = "Power off"
+type = "action"
+action = "shutdown"

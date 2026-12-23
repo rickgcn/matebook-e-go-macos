@@ -1,0 +1,7 @@
+# Minimal prelink root kexts for single-core console bring-up on macOS 27.3.1 (26C91).
+# XnuPrelink resolves the transitive dependency closure (15 kexts total from mac17j).
+com.apple.driver.AppleARMPlatform
+com.apple.driver.AppleARMWatchdogTimer
+com.apple.driver.AppleMobileFileIntegrity
+com.apple.security.sandbox
+com.apple.kec.Libm

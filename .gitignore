@@ -1,0 +1,25 @@
+# Upstream checkouts, build outputs, and downloaded Apple artifacts
+/refs/
+/build/
+/out/
+/.cache/
+
+# Proprietary firmware, IPSW, disk images, and extracted payloads
+*.ipsw
+*.dmg
+*.aea
+*.img
+*.efi
+*.macho
+*.adt
+*.trustcache
+*.dbr
+tcblaunch.exe
+
+# Local scratch and editor artifacts
+*.log
+*.tmp
+*.partial
+.DS_Store
+__pycache__/
+*.py[cod]
