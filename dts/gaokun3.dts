@@ -20,4 +20,23 @@
 		device_type = "memory";
 		reg = <0x0 0x80000000 0x4 0x0>;
 	};
+
+	/*
+	 * Native portrait boot framebuffer from firmware DisplayDxe (software-rotated
+	 * to landscape in UEFI GOP, which exposes FrameBufferBase = 0).
+	 */
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		framebuffer@c6200000 {
+			compatible = "simple-framebuffer";
+			reg = <0x0 0xc6200000 0x0 0x02400000>;
+			width = <1600>;
+			height = <2560>;
+			stride = <6400>;
+			format = "a8r8g8b8";
+		};
+	};
 };

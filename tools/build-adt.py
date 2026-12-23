@@ -17,7 +17,7 @@ from pathlib import Path
 
 ARM_IO_ALIGN = 1 << 24
 STRINGS = {'compatible', 'device_type', 'reg-names', 'interrupt-names', 'clock-names', 'method'}
-U32_PROPS = {'phandle', 'linux,phandle', '#interrupt-cells', '#iommu-cells', '#clock-cells',
+U32_PROPS = {'#interrupt-cells', '#iommu-cells', '#clock-cells',
              'clock-frequency', 'timebase-frequency'}
 U64_PROPS = {'redistributor-stride'}
 FLAG_PROPS = {'interrupt-controller', 'dma-coherent'}
@@ -179,6 +179,8 @@ def hw_props(entry: FdtNode, handles: dict[int, FdtNode], io_base: int = 0) -> l
     for key, raw in entry.properties.items():
         if key in STRINGS:
             out.append((key, raw))
+        elif key == 'phandle':
+            out.append(('AAPL,phandle', struct.pack('<I', entry.scalar(key))))
         elif key in U32_PROPS:
             out.append((key, struct.pack('<I', entry.scalar(key))))
         elif key in U64_PROPS:
@@ -200,6 +202,30 @@ def hw_props(entry: FdtNode, handles: dict[int, FdtNode], io_base: int = 0) -> l
             pairs = [(to_phys(entry.parent, a, s) - io_base, s) for a, s in reg_pairs(entry)]
             out.append((key, b''.join(struct.pack('<QQ', a, s) for a, s in pairs)))
     return out
+
+
+def simple_framebuffer_prop(root: FdtNode) -> list[tuple[str, bytes]]:
+    chosen = next((c for c in root.children if c.name == 'chosen' and c.enabled()), None)
+    if chosen is None:
+        return []
+    fb = next((c for c in chosen.children if 'simple-framebuffer' in c.strings('compatible') and c.enabled()), None)
+    if fb is None:
+        return []
+    pairs = reg_pairs(fb)
+    if len(pairs) != 1:
+        raise ValueError(f'{fb.name}: simple-framebuffer requires one reg entry')
+    base, size = pairs[0]
+    base = to_phys(fb.parent, base, size)
+    width = fb.scalar('width')
+    height = fb.scalar('height')
+    stride = fb.scalar('stride')
+    fmt = fb.strings('format')
+    if fmt not in (['a8r8g8b8'], ['x8r8g8b8'], ['a8b8g8r8'], ['x8b8g8r8']):
+        raise ValueError(f'{fb.name}: unsupported simple-framebuffer format {fmt}')
+    depth = 32
+    if base == 0 or (base & 3) or width == 0 or height == 0 or stride < width * 4 or stride * height > size:
+        raise ValueError(f'{fb.name}: invalid simple-framebuffer geometry')
+    return [('darwinboot-framebuffer', struct.pack('<6Q', base, 1, stride, width, height, depth))]
 
 
 def encode_adt(dtb_path: Path, unique_chip_id: int, owned_memory_size: int, with_trust_cache: bool) -> bytes:
@@ -224,6 +250,7 @@ def encode_adt(dtb_path: Path, unique_chip_id: int, owned_memory_size: int, with
         ('chip-id', struct.pack('<I', 0x6050)),
         ('darwinboot-memory-size', struct.pack('<Q', owned_memory_size)),
         ('darwinboot-memory-excluded', bytes(16 * 256)),
+        *simple_framebuffer_prop(root),
         ('osenvironment', b'main\0'),
         ('crypto-hash-method', b'sha2-384\0'),
         ('cryptex1-certificate-format', b'x509\0'),
