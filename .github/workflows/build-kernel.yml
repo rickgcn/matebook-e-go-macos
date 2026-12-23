@@ -1,0 +1,108 @@
+name: Build Kernel + Prelink + ADT (macOS 27.3.1 / 26C91)
+
+on:
+  workflow_dispatch:
+    inputs:
+      boot_args:
+        description: "Kernel boot arguments (validated by source crypto seal)"
+        type: string
+        default: "-v vc-text=1 serial=0 smp=0 debug=0x14e"
+      unique_chip_id:
+        description: "Non-zero 64-bit hex platform seed for /chosen/unique-chip-id"
+        type: string
+        default: "0000000082800001"
+      owned_memory_size:
+        description: "DarwinBoot owned memory window size (hex bytes, 2 MiB aligned)"
+        type: string
+        default: "0x100000000"
+
+permissions:
+  contents: read
+
+jobs:
+  build-kernel:
+    runs-on: macos-26
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Homebrew build tools
+        run: brew install cmake ninja unifdef llvm lld dtc
+
+      - name: Restore upstream kernel references cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            refs/XnuPrelink
+            refs/ArmDTPlatform
+            refs/ArmCpu
+            refs/xnu
+            refs/libplatform
+            refs/libdispatch
+            refs/AvailabilityVersions
+            refs/libpthread
+            refs/corecrypto-2023
+          key: kernel-refs-${{ hashFiles('config/profile-26c91.env') }}
+
+      - name: Restore 26C91 extracted boot inputs cache
+        uses: actions/cache@v4
+        with:
+          path: build/ipsw/26C91
+          key: ipsw-26c91-${{ hashFiles('config/profile-26c91.env') }}
+
+      - name: Restore XNU object and fakeroot cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/xnu-src
+            build/xnu-patches.sha256
+            build/fakeroot
+            build/xnu
+            build/availability
+            build/firehose
+          key: xnu-build-${{ hashFiles('config/profile-26c91.env', 'patches/xnu/*.patch') }}
+          restore-keys: |
+            xnu-build-
+
+      - name: Fetch pinned upstream repositories
+        run: bash tools/fetch-refs.sh --scope kernel
+
+      - name: Fetch 26C91 kernelcache and trust caches via HTTP Range
+        run: python3 tools/fetch-ipsw-26c91.py
+
+      - name: Build native 16 KiB XNU kernel and component archives
+        run: bash tools/build-xnu.sh
+
+      - name: Prelink minimal 26C91 kernel.macho and seal POST HMAC
+        run: |
+          bash tools/build-kc.sh \
+            --boot-args "${{ inputs.boot_args }}"
+
+      - name: Generate gaokun3 Apple Device Tree (kernel.macho.adt)
+        run: |
+          python3 tools/build-adt.py \
+            --unique-chip-id "${{ inputs.unique_chip_id }}" \
+            --owned-memory-size "${{ inputs.owned_memory_size }}"
+
+      - name: Stage trust cache and checksums
+        run: |
+          cp build/ipsw/26C91/kernel.macho.trustcache out/payload/EFI/UniXNU/Payloads/kernel.macho.trustcache
+          (
+            cd out/payload
+            shasum -a 256 \
+              EFI/UniXNU/Payloads/kernel.macho \
+              EFI/UniXNU/Payloads/kernel.macho.adt \
+              EFI/UniXNU/Payloads/kernel.macho.trustcache > SHA256SUMS.txt
+          )
+          cat out/payload/SHA256SUMS.txt
+
+      - name: Upload esp-payloads artifact (short retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp-payloads-gaokun3-26C91
+          path: out/payload/
+          retention-days: 1
+          if-no-files-found: error

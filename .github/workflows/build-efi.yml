@@ -1,0 +1,72 @@
+name: Build EFI (UniXNU + DarwinBoot + slbounce)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_target:
+        description: "EDK II build target"
+        type: choice
+        default: DEBUG
+        options:
+          - DEBUG
+          - RELEASE
+      toolchain:
+        description: "EDK II toolchain"
+        type: choice
+        default: CLANGPDB
+        options:
+          - CLANGPDB
+          - GCC
+
+permissions:
+  contents: read
+
+jobs:
+  build-efi:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            uuid-dev \
+            nasm \
+            python3 \
+            clang \
+            lld \
+            llvm \
+            gcc-aarch64-linux-gnu \
+            binutils-aarch64-linux-gnu \
+            libc6-dev-arm64-cross \
+            device-tree-compiler
+
+      - name: Restore upstream EFI references cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            refs/unixnu-package
+            refs/DarwinBoot
+            refs/slbounce
+            refs/mu_basecore
+          key: efi-refs-${{ hashFiles('config/profile-26c91.env') }}
+
+      - name: Fetch pinned upstream repositories
+        run: bash tools/fetch-refs.sh --scope efi
+
+      - name: Build UniXNU.efi, patched DarwinBoot.efi, and slbounce.efi
+        run: |
+          bash tools/build-efi.sh \
+            -b "${{ inputs.build_target }}" \
+            -t "${{ inputs.toolchain }}"
+
+      - name: Upload esp-efi artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp-efi-gaokun3-${{ inputs.build_target }}
+          path: out/efi/
+          retention-days: 7
+          if-no-files-found: error
