@@ -1,0 +1,281 @@
+diff --git a/Makefile b/Makefile
+index d1aaba5..1000596 100644
+--- a/Makefile
++++ b/Makefile
+@@ -143,8 +143,8 @@ installsrc:
+ 
+ else ifneq ($(findstring xnu_tests,$(RC_ProjectName)),)
+ 
+-export SYSCTL_HW_PHYSICALCPU := $(shell /usr/sbin/sysctl -n hw.physicalcpu)
+-export SYSCTL_HW_LOGICALCPU  := $(shell /usr/sbin/sysctl -n hw.logicalcpu)
++export SYSCTL_HW_PHYSICALCPU := $(shell nproc)
++export SYSCTL_HW_LOGICALCPU  := $(shell nproc)
+ MAKEJOBS := --jobs=$(shell expr $(SYSCTL_HW_LOGICALCPU) + 1)
+ 
+ default: install
+@@ -160,8 +160,8 @@ installsrc:
+ 
+ else ifeq ($(RC_ProjectName),xnu_tests_driverkit)
+ 
+-export SYSCTL_HW_PHYSICALCPU := $(shell /usr/sbin/sysctl -n hw.physicalcpu)
+-export SYSCTL_HW_LOGICALCPU  := $(shell /usr/sbin/sysctl -n hw.logicalcpu)
++export SYSCTL_HW_PHYSICALCPU := $(shell nproc)
++export SYSCTL_HW_LOGICALCPU  := $(shell nproc)
+ MAKEJOBS := --jobs=$(shell expr $(SYSCTL_HW_LOGICALCPU) + 1)
+ 
+ default: install
+@@ -193,8 +193,8 @@ endif
+ # CPUs. If the system does not support SMT, use N+1.
+ # If MAKEJOBS or -jN is passed on the make line, that takes precedence.
+ #
+-export SYSCTL_HW_PHYSICALCPU := $(shell /usr/sbin/sysctl -n hw.physicalcpu)
+-export SYSCTL_HW_LOGICALCPU  := $(shell /usr/sbin/sysctl -n hw.logicalcpu)
++export SYSCTL_HW_PHYSICALCPU := $(shell nproc)
++export SYSCTL_HW_LOGICALCPU  := $(shell nproc)
+ MAKEJOBS := --jobs=$(shell expr $(SYSCTL_HW_LOGICALCPU) + 1)
+ 
+ TOP_TARGETS = \
+diff --git a/SETUP/config/Makefile b/SETUP/config/Makefile
+index 52dd350..784c36a 100644
+--- a/SETUP/config/Makefile
++++ b/SETUP/config/Makefile
+@@ -9,18 +9,16 @@ include $(MakeInc_def)
+ OBJS = externs.o main.o mkheaders.o mkioconf.o mkmakefile.o	\
+ 	openp.o searchp.o lexer.yy.o parser.o
+ 
+-CFLAGS = -isysroot $(HOST_SDKROOT) -mmacosx-version-min=$(HOST_OS_VERSION) -g -O0 -I$(SOURCE) -I.
++CFLAGS = -g -O0 -I$(SOURCE) -I.
+ CFLAGS += -DYY_NO_INPUT
+ 
+ WARNFLAGS = -Wall
+ 
+-LDFLAGS = -isysroot $(HOST_SDKROOT) -mmacosx-version-min=$(HOST_OS_VERSION)
++LDFLAGS =
+ 
+ config: $(OBJS)
+ 	@$(LOG_HOST_LD) "$@"
+ 	$(_v)$(HOST_CC) $(LDFLAGS) -o $@ $^
+-	@$(LOG_HOST_CODESIGN) "$@"
+-	$(_v)env CODESIGN_ALLOCATE=$(HOST_CODESIGN_ALLOCATE) $(HOST_CODESIGN) -s - $@
+ 
+ %.o: %.c
+ 	@$(LOG_HOST_CC) "$@"
+diff --git a/SETUP/decomment/Makefile b/SETUP/decomment/Makefile
+index 6d3ffff..19da194 100644
+--- a/SETUP/decomment/Makefile
++++ b/SETUP/decomment/Makefile
+@@ -8,17 +8,15 @@ include $(MakeInc_def)
+ 
+ OBJS = decomment.o
+ 
+-CFLAGS = -isysroot $(HOST_SDKROOT) -mmacosx-version-min=$(HOST_OS_VERSION) -g -O0 -I$(SOURCE) -I.
++CFLAGS = -g -O0 -I$(SOURCE) -I.
+ 
+ WARNFLAGS = -Wall
+ 
+-LDFLAGS = -isysroot $(HOST_SDKROOT) -mmacosx-version-min=$(HOST_OS_VERSION)
++LDFLAGS =
+ 
+ decomment: $(OBJS)
+ 	@$(LOG_HOST_LD) "$@"
+ 	$(_v)$(HOST_CC) $(LDFLAGS) -o $@ $^
+-	@$(LOG_HOST_CODESIGN) "$@"
+-	$(_v)env CODESIGN_ALLOCATE=$(HOST_CODESIGN_ALLOCATE) $(HOST_CODESIGN) -s - $@
+ 
+ %.o: %.c
+ 	@$(LOG_HOST_CC) "$@"
+diff --git a/SETUP/installfile/Makefile b/SETUP/installfile/Makefile
+index 0e946f8..859f5ff 100644
+--- a/SETUP/installfile/Makefile
++++ b/SETUP/installfile/Makefile
+@@ -8,17 +8,15 @@ include $(MakeInc_def)
+ 
+ OBJS = installfile.o
+ 
+-CFLAGS = -isysroot $(HOST_SDKROOT) -mmacosx-version-min=$(HOST_OS_VERSION) -g -O0 -I$(SOURCE) -I.
++CFLAGS = -g -O0 -I$(SOURCE) -I.
+ 
+ WARNFLAGS = -Wall
+ 
+-LDFLAGS = -isysroot $(HOST_SDKROOT) -mmacosx-version-min=$(HOST_OS_VERSION)
++LDFLAGS =
+ 
+ installfile: $(OBJS)
+ 	@$(LOG_HOST_LD) "$@"
+ 	$(_v)$(HOST_CC) $(LDFLAGS) -o $@ $^
+-	@$(LOG_HOST_CODESIGN) "$@"
+-	$(_v)env CODESIGN_ALLOCATE=$(HOST_CODESIGN_ALLOCATE) $(HOST_CODESIGN) -s - $@
+ 
+ %.o: %.c
+ 	@$(LOG_HOST_CC) "$@"
+diff --git a/SETUP/kextsymboltool/Makefile b/SETUP/kextsymboltool/Makefile
+index 45d7689..a184380 100644
+--- a/SETUP/kextsymboltool/Makefile
++++ b/SETUP/kextsymboltool/Makefile
+@@ -8,17 +8,15 @@ include $(MakeInc_def)
+ 
+ OBJS = kextsymboltool.o
+ 
+-CFLAGS = -isysroot $(HOST_SDKROOT) -mmacosx-version-min=$(HOST_OS_VERSION) -g -O0 -I$(SOURCE) -I.
++CFLAGS = -g -O0 -I$(SOURCE) -I.
+ 
+ WARNFLAGS = -Wall
+ 
+-LDFLAGS = -isysroot $(HOST_SDKROOT) -mmacosx-version-min=$(HOST_OS_VERSION) -lstdc++
++LDFLAGS = -lstdc++
+ 
+ kextsymboltool: $(OBJS)
+ 	@$(LOG_HOST_LD) "$@"
+ 	$(_v)$(HOST_CC) $(LDFLAGS) -o $@ $^
+-	@$(LOG_HOST_CODESIGN) "$@"
+-	$(_v)env CODESIGN_ALLOCATE=$(HOST_CODESIGN_ALLOCATE) $(HOST_CODESIGN) -s - $@
+ 
+ %.o: %.c
+ 	@$(LOG_HOST_CC) "$@"
+diff --git a/SETUP/kextsymboltool/kextsymboltool.c b/SETUP/kextsymboltool/kextsymboltool.c
+index d0aca3e..85e9819 100644
+--- a/SETUP/kextsymboltool/kextsymboltool.c
++++ b/SETUP/kextsymboltool/kextsymboltool.c
+@@ -98,6 +98,10 @@ seekFile(int fd, off_t offset)
+ 	ToolError err;
+ 
+ 	if (offset != lseek(fd, offset, SEEK_SET)) {
++		struct stat st;
++		if (fstat(fd, &st) == 0 && S_ISCHR(st.st_mode)) {
++			return kErrorNone;
++		}
+ 		err = kErrorDiskFull;
+ 	} else {
+ 		err = kErrorNone;
+diff --git a/SETUP/replacecontents/Makefile b/SETUP/replacecontents/Makefile
+index 016cfec..4b9621e 100644
+--- a/SETUP/replacecontents/Makefile
++++ b/SETUP/replacecontents/Makefile
+@@ -8,17 +8,15 @@ include $(MakeInc_def)
+ 
+ OBJS = replacecontents.o
+ 
+-CFLAGS = -isysroot $(HOST_SDKROOT) -mmacosx-version-min=$(HOST_OS_VERSION) -g -O0 -I$(SOURCE) -I.
++CFLAGS = -g -O0 -I$(SOURCE) -I.
+ 
+ WARNFLAGS = -Wall
+ 
+-LDFLAGS = -isysroot $(HOST_SDKROOT) -mmacosx-version-min=$(HOST_OS_VERSION)
++LDFLAGS =
+ 
+ replacecontents: $(OBJS)
+ 	@$(LOG_HOST_LD) "$@"
+ 	$(_v)$(HOST_CC) $(LDFLAGS) -o $@ $^
+-	@$(LOG_HOST_CODESIGN) "$@"
+-	$(_v)env CODESIGN_ALLOCATE=$(HOST_CODESIGN_ALLOCATE) $(HOST_CODESIGN) -s - $@
+ 
+ %.o: %.c
+ 	@$(LOG_HOST_CC) "$@"
+diff --git a/SETUP/setsegname/Makefile b/SETUP/setsegname/Makefile
+index 39607f1..302c732 100644
+--- a/SETUP/setsegname/Makefile
++++ b/SETUP/setsegname/Makefile
+@@ -8,17 +8,15 @@ include $(MakeInc_def)
+ 
+ OBJS = setsegname.o
+ 
+-CFLAGS = -isysroot $(HOST_SDKROOT) -mmacosx-version-min=$(HOST_OS_VERSION) -g -O0 -I$(SOURCE) -I.
++CFLAGS = -g -O0 -I$(SOURCE) -I.
+ 
+ WARNFLAGS = -Wall
+ 
+-LDFLAGS = -isysroot $(HOST_SDKROOT) -mmacosx-version-min=$(HOST_OS_VERSION)
++LDFLAGS =
+ 
+ setsegname: $(OBJS)
+ 	@$(LOG_HOST_LD) "$@"
+ 	$(_v)$(HOST_CC) $(LDFLAGS) -o $@ $^
+-	@$(LOG_HOST_CODESIGN) "$@"
+-	$(_v)env CODESIGN_ALLOCATE=$(HOST_CODESIGN_ALLOCATE) $(HOST_CODESIGN) -s - $@
+ 
+ %.o: %.c
+ 	@$(LOG_HOST_CC) "$@"
+diff --git a/bsd/kern/makesyscalls.sh b/bsd/kern/makesyscalls.sh
+index 05162df..fbed57a 100755
+--- a/bsd/kern/makesyscalls.sh
++++ b/bsd/kern/makesyscalls.sh
+@@ -682,14 +682,14 @@ s/\$//g
+ 		}
+ 
+ 		printf("#if CONFIG_REQUIRES_U32_MUNGING\n") > sysent
+-		printf("\t{ \(sy_call_t *\)(void (*)(void))%s, %s, %s, %s, %s},",
++		printf("\t{ (sy_call_t *)(void (*)(void))%s, %s, %s, %s, %s},",
+ 				tempname, munge32, munge_ret, argssize, size32) > sysent
+ 		linesize = length(tempname) + length(munge32) + \
+ 			length(munge_ret) + length(argssize) + length(size32) + 28
+ 		align_comment(linesize, 88, sysent)
+ 		printf("/* %d = %s%s*/\n", syscall_num, funcname, additional_comments) > sysent
+ 		printf("#else\n") > sysent
+-		printf("\t{ \(sy_call_t *\)(void (*)(void))%s, %s, %s, %s},\n",
++		printf("\t{ (sy_call_t *)(void (*)(void))%s, %s, %s, %s},\n",
+ 				tempname, munge_ret, argssize, size32) > sysent
+ 		printf("#endif\n") > sysent
+ 		
+diff --git a/makedefs/MakeInc.cmd b/makedefs/MakeInc.cmd
+index 1acd4fe..86568d6 100644
+--- a/makedefs/MakeInc.cmd
++++ b/makedefs/MakeInc.cmd
+@@ -103,12 +103,12 @@ ifeq ($(VERBOSE),YES)
+ 	_v =
+ 	_vstdout =
+ 	_vstderr =
+-	XCRUN = /usr/bin/xcrun -verbose
++	XCRUN = xcrun -verbose
+ else
+ 	_v = @
+ 	_vstdout = > /dev/null
+ 	_vstderr = 2> /dev/null
+-	XCRUN = /usr/bin/xcrun
++	XCRUN = xcrun
+ endif
+ 
+ VERBOSE_GENERATED_MAKE_FRAGMENTS = NO
+@@ -347,7 +347,7 @@ TOUCH = /usr/bin/touch
+ SLEEP = /bin/sleep
+ AWK = /usr/bin/awk
+ SED = /usr/bin/sed
+-PLUTIL = /usr/bin/plutil
++PLUTIL = plutil
+ PATCH = /usr/bin/patch
+ GREP = /usr/bin/grep
+ 
+@@ -356,7 +356,7 @@ GREP = /usr/bin/grep
+ # $(CC), which controls the target compiler
+ #
+ ifeq ($(origin HOST_OS_VERSION),undefined)
+-	export HOST_OS_VERSION	:= $(shell sw_vers -productVersion)
++	export HOST_OS_VERSION	:= $(shell uname -r)
+ endif
+ ifeq ($(origin HOST_CC),undefined)
+ 	export HOST_CC		:= $(shell $(XCRUN) -sdk $(HOST_SDKROOT) -find clang)
+diff --git a/makedefs/MakeInc.top b/makedefs/MakeInc.top
+index 964d522..eabcb59 100644
+--- a/makedefs/MakeInc.top
++++ b/makedefs/MakeInc.top
+@@ -298,7 +298,7 @@ endif
+ # $(warning PRIMARY_KERNEL_CONFIGS is $(PRIMARY_KERNEL_CONFIGS))
+ # $(warning VARIANT_CONFIGS is $(VARIANT_CONFIGS))
+ 
+-MEMORY_SIZE := $(shell /usr/sbin/sysctl -n hw.memsize)
++MEMORY_SIZE := $(shell expr $$(getconf _PHYS_PAGES) \* $$(getconf PAGE_SIZE))
+ 
+ # Assume LTO scaling by default, unless it is being explicitly passed on the command-line
+ LARGE_BUILD_FOOTPRINT := $(if $(BUILD_LTO),$(BUILD_LTO),1)
+diff --git a/osfmk/arm64/corecrypto/arm64_isa_compatibility.h b/osfmk/arm64/corecrypto/arm64_isa_compatibility.h
+index 8800687..cfc311d 100644
+--- a/osfmk/arm64/corecrypto/arm64_isa_compatibility.h
++++ b/osfmk/arm64/corecrypto/arm64_isa_compatibility.h
+@@ -37,7 +37,7 @@
+ // #include <Availability.h>
+ #include <sys/cdefs.h>
+ 
+-#if defined(__clang__) && ((defined(__apple_build_version__) && __apple_build_version__ > 5010000))
++#if defined(__clang__) && (!defined(__apple_build_version__) || __apple_build_version__ > 5010000)
+ #define __USES_V_CRYPTO_INTRINSICS 1
+ #else
+ #define __USES_V_CRYPTO_INTRINSICS 0
