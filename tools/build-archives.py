@@ -123,9 +123,14 @@ def build_corecrypto(sdk: str) -> None:
     out.mkdir(parents=True, exist_ok=True)
 
     proj_json = out / 'project.json'
-    subprocess.run(['plutil', '-convert', 'json', '-o', str(proj_json),
-                    str(src / 'corecrypto.xcodeproj/project.pbxproj')], check=True)
-    objects = json.loads(proj_json.read_text())['objects']
+    project = src / 'corecrypto.xcodeproj/project.pbxproj'
+    if sys.platform == 'linux':
+        from openstep_parser import OpenStepDecoder
+        with project.open(encoding='utf-8') as stream:
+            objects = OpenStepDecoder.ParseFromFile(stream)['objects']
+    else:
+        subprocess.run(['plutil', '-convert', 'json', '-o', str(proj_json), str(project)], check=True)
+        objects = json.loads(proj_json.read_text())['objects']
     parents = {child: key for key, val in objects.items() for child in val.get('children', [])}
 
     def resolve(key: str) -> Path:
@@ -174,7 +179,7 @@ def build_corecrypto(sdk: str) -> None:
             check_object(dst, dst.name)
             return dst
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=int(os.environ.get('JOBS', os.cpu_count() or 4))) as pool:
             return list(pool.map(one, sources))
 
     plain_objs = compile_batch(out / 'objects', [])
@@ -272,6 +277,7 @@ def build_cpp_driver(name: str, src_dir: Path, cpp_name: str, out_dir: Path, pat
         [
             '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter',
             '-Wno-c99-designator', '-Wno-reorder-init-list',
+            *(['-Wno-missing-designated-field-initializers', '-Wno-error=unused-but-set-global'] if sys.platform == 'linux' else []),
             '-Wno-deprecated-enum-enum-conversion', '-Wno-unnecessary-virtual-specifier',
             '-I', str(BUILD / 'xnu-src/osfmk'),
         ],
