@@ -1,0 +1,46 @@
+{
+  "llvm": [
+    "llvm/llvm-project",
+    "58c46bae21181fb4240cf964461bea738d96d50e",
+    "ffc45a85bb69ea5dfb91034f87a0d1f99a971e181d24cf6cff88bdab4fea2cf3"
+  ],
+  "unixnu": [
+    "UniXNU/UniXNU",
+    "484b8a6c688ff05271750ee98a81ebfb4a422453",
+    "9262de205302bd7c8f301f0b275e1ec8b90090ff89de404dee0abe38903b6c4f"
+  ],
+  "cctools-port": [
+    "tpoechtrager/cctools-port",
+    "0fe50cedee82d016acf572be976ec19e6878eb5e",
+    "893acd4efe1d950fd16664aaec7b687f9cdf16a179a490feaf103cfec6c927f3"
+  ],
+  "swift-corelibs-libdispatch": [
+    "swiftlang/swift-corelibs-libdispatch",
+    "swift-6.4.0-RELEASE",
+    "af15fcc3da4514def6454ed672b82daa9ac1d40cb1d08fb69a6611cb8fc104c6"
+  ],
+  "bootstrap_cmds": [
+    "apple-oss-distributions/bootstrap_cmds",
+    "bootstrap_cmds-138",
+    "7f86f67c13be04504679170e923c6079e706d57b295f10db752f2f8245f7df8c"
+  ],
+  "libc": [
+    "apple-oss-distributions/Libc",
+    "899a3b2d52d95d75e05fb286a5e64975ec3de757",
+    "45697a91e982b804cdd0ae149afb278a6d6a5da101889d0a35fc3f6930492c1a"
+  ],
+  "iig-port": [
+    "Nyktis/iig-port",
+    "ea6d147d668ca15d490da638012243fcd705f30d",
+    "e5c8726cfcf35208e63823f15ea8662b313873356c09a5a32fe0870c911989d3"
+  ],
+  "lzfse": [
+    "lzfse/lzfse",
+    "e634ca58b4821d9f3d560cdc6df5dec02ffc93fd",
+    "ca98aa6644d44500e3315858daa747ce15bd06d49e3edb12a5458e5525e8ebdb"
+  ],
+  "openstep": [
+    "https://files.pythonhosted.org/packages/b5/29/c8212e5b3f7e0f164b425e19f0b58780751d744773805dc35c5b16487a30/openstep_parser-2.0.3-py3-none-any.whl",
+    "f219954501e92ced2d3589781201786a930e9a8738128f193b4a425bbee517be"
+  ]
+}

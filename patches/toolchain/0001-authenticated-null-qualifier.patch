@@ -1,0 +1,88 @@
+--- a/clang/lib/Parse/ParseDecl.cpp
++++ b/clang/lib/Parse/ParseDecl.cpp
+@@ -3200,7 +3200,15 @@
+   T.consumeClose();
+   SourceLocation EndLoc = T.getCloseLocation();
+ 
+-  if (ArgExprs.empty() || ArgExprs.size() > 3) {
++  // XNU uses the fourth argument to require a signature even for null.
++  bool AuthNull = false;
++  if (ArgExprs.size() == 4) {
++    auto *Option = dyn_cast<StringLiteral>(
++        cast<Expr *>(ArgExprs[3])->IgnoreParenImpCasts());
++    AuthNull = Option && Option->isOrdinary() &&
++               Option->getString() == "authenticates-null-values";
++  }
++  if (ArgExprs.empty() || (ArgExprs.size() > 3 && !AuthNull)) {
+     Diag(KwLoc, diag::err_ptrauth_qualifier_bad_arg_count);
+     return;
+   }
+--- a/clang/lib/Sema/SemaType.cpp
++++ b/clang/lib/Sema/SemaType.cpp
+@@ -8659,8 +8659,8 @@
+ static void HandlePtrAuthQualifier(ASTContext &Ctx, QualType &T,
+                                    const ParsedAttr &Attr, Sema &S) {
+ 
+-  assert((Attr.getNumArgs() > 0 && Attr.getNumArgs() <= 3) &&
+-         "__ptrauth qualifier takes between 1 and 3 arguments");
++  assert((Attr.getNumArgs() > 0 && Attr.getNumArgs() <= 4) &&
++         "invalid __ptrauth qualifier argument count");
+   Expr *KeyArg = Attr.getArgAsExpr(0);
+   Expr *IsAddressDiscriminatedArg =
+       Attr.getNumArgs() >= 2 ? Attr.getArgAsExpr(1) : nullptr;
+@@ -8710,7 +8710,7 @@
+   PointerAuthQualifier Qual = PointerAuthQualifier::Create(
+       Key, IsAddressDiscriminated, ExtraDiscriminator,
+       PointerAuthenticationMode::SignAndAuth, /*IsIsaPointer=*/false,
+-      /*AuthenticatesNullValues=*/false);
++      /*AuthenticatesNullValues=*/Attr.getNumArgs() == 4);
+   T = S.Context.getPointerAuthType(T, Qual);
+ }
+ 
+--- a/clang/lib/CodeGen/CGPointerAuth.cpp
++++ b/clang/lib/CodeGen/CGPointerAuth.cpp
+@@ -363,14 +363,20 @@
+     return Value;
+ 
+   llvm::Value *Null = nullptr;
+-  // If the value is obviously null, we're done.
++  // A signed-null schema must also sign or authenticate a null value.
++  const bool SignNull = NewAuthInfo && NewAuthInfo.authenticatesNullValues();
++  const bool AuthNull = CurAuthInfo && CurAuthInfo.authenticatesNullValues();
++  if (AuthNull != SignNull && CurAuthInfo && NewAuthInfo) {
++    Value = emitPointerAuthResign(Value, Type, CurAuthInfo, {}, IsKnownNonNull);
++    return emitPointerAuthResign(Value, Type, {}, NewAuthInfo, IsKnownNonNull);
++  }
+   if (auto *PointerValue = dyn_cast<llvm::PointerType>(Value->getType())) {
+     Null = CGM.getNullPointer(PointerValue, Type);
+   } else {
+     assert(Value->getType()->isIntegerTy());
+     Null = llvm::ConstantInt::get(IntPtrTy, 0);
+   }
+-  if (Value == Null)
++  if (!AuthNull && !SignNull && Value == Null)
+     return Value;
+ 
+   // If both schemas sign the same way, we're done.
+@@ -390,7 +396,8 @@
+ 
+   // Null pointers have to be mapped to null, and the ptrauth_resign
+   // intrinsic doesn't do that.
+-  if (!IsKnownNonNull && !llvm::isKnownNonZero(Value, CGM.getDataLayout())) {
++  if (!AuthNull && !SignNull && !IsKnownNonNull &&
++      !llvm::isKnownNonZero(Value, CGM.getDataLayout())) {
+     ContBB = createBasicBlock("resign.cont");
+     ResignBB = createBasicBlock("resign.nonnull");
+ 
+--- a/clang/include/clang/Basic/Attr.td
++++ b/clang/include/clang/Basic/Attr.td
+@@ -3836,7 +3836,8 @@
+   let Spellings = [CustomKeyword<"__ptrauth">];
+   let Args = [IntArgument<"Key">,
+               BoolArgument<"AddressDiscriminated", 1>,
+-              IntArgument<"ExtraDiscriminator", 1>];
++              IntArgument<"ExtraDiscriminator", 1>,
++              StringArgument<"NullPolicy", 1>];
+   let Documentation = [PtrAuthDocs];
+ }
+ 
