@@ -12,17 +12,19 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=../config/profile-26c91.env
 source "$ROOT/config/profile-26c91.env"
 
-if [ "$(uname -s)" != "Darwin" ]; then
-  echo "error: tools/build-xnu.sh must run on macOS with Xcode (iphoneos SDK)" >&2
-  exit 1
-fi
-
-JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
+HOST_ARGS=()
 REFS="$ROOT/refs"
 BUILD="$ROOT/build"
 XNU_SRC="$BUILD/xnu-src"
 FAKEROOT="$BUILD/fakeroot"
 OBJ_DIR="$BUILD/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837"
+
+case "$(uname -s)" in
+  Linux) source "$ROOT/tools/linux/environment.sh" ;;
+  Darwin) JOBS="${JOBS:-$(sysctl -n hw.ncpu)}" ;;
+  *) echo "Unsupported build host" >&2; exit 1 ;;
+esac
+HOST_ARGS+=("MAKEJOBS=-j$JOBS")
 
 for req in xnu libplatform libdispatch AvailabilityVersions libpthread corecrypto-2023 ArmDTPlatform ArmCpu; do
   if [ ! -d "$REFS/$req/.git" ]; then
@@ -38,11 +40,15 @@ done
 export ZERO_AR_DATE=1
 
 # 1. Prepare and patch build/xnu-src from our self-contained patches/xnu/*.patch.
-PATCH_DIGEST=$(python3 - "$ROOT/patches/xnu" "$XNU_COMMIT" <<'PY'
+PATCHES=("$ROOT"/patches/xnu/*.patch)
+if [[ $(uname -s) == Linux ]]; then
+  PATCHES+=("$ROOT"/patches/linux/*.patch)
+fi
+PATCH_DIGEST=$(python3 - "$XNU_COMMIT" "${PATCHES[@]}" <<'PY'
 import hashlib, sys
 from pathlib import Path
-h = hashlib.sha256(sys.argv[2].encode())
-for p in sorted(Path(sys.argv[1]).glob('*.patch')):
+h = hashlib.sha256(sys.argv[1].encode())
+for p in map(Path, sys.argv[2:]):
     h.update(p.name.encode())
     h.update(p.read_bytes())
 print(h.hexdigest())
@@ -56,7 +62,7 @@ if [ ! -d "$XNU_SRC/.git" ] || [ "$(cat "$PATCH_STAMP" 2>/dev/null || true)" != 
   mkdir -p "$BUILD"
   git clone --quiet --shared --no-checkout "$REFS/xnu" "$XNU_SRC"
   git -C "$XNU_SRC" checkout --quiet --detach "$XNU_COMMIT"
-  for patch in "$ROOT"/patches/xnu/*.patch; do
+  for patch in "${PATCHES[@]}"; do
     git -C "$XNU_SRC" apply "$patch"
   done
   printf '%s\n' "$PATCH_DIGEST" > "$PATCH_STAMP"
@@ -66,6 +72,11 @@ fi
 
 # Restore omitted EXTERNAL_HEADERS/TrustCache/*.h from Apple's xnu-8796.101.5 tag.
 TRUSTCACHE_DIR="$XNU_SRC/EXTERNAL_HEADERS/TrustCache"
+TRUSTCACHE_CACHE="$BUILD/headers/$XNU_TRUSTCACHE_TAG/TrustCache"
+if [ ! -f "$TRUSTCACHE_DIR/API.h" ] && [ -f "$TRUSTCACHE_CACHE/API.h" ]; then
+  mkdir -p "$TRUSTCACHE_DIR"
+  cp "$TRUSTCACHE_CACHE"/*.h "$TRUSTCACHE_DIR/"
+fi
 if [ ! -f "$TRUSTCACHE_DIR/API.h" ]; then
   echo "== Restoring EXTERNAL_HEADERS/TrustCache from $XNU_TRUSTCACHE_TAG"
   python3 - "$TRUSTCACHE_DIR" "$XNU_TRUSTCACHE_TAG" <<'PY'
@@ -102,6 +113,8 @@ except urllib.error.HTTPError:
     finally:
         tar_path.unlink(missing_ok=True)
 PY
+  mkdir -p "$TRUSTCACHE_CACHE"
+  cp "$TRUSTCACHE_DIR"/*.h "$TRUSTCACHE_CACHE/"
 fi
 
 # 2. Build AvailabilityVersions and populate fakeroot SDK headers.
@@ -134,14 +147,16 @@ for hdr in "$REFS"/libdispatch/os/*.h; do
 done
 
 if [ ! -f "$FAKEROOT/.xnu-$XNU_VERSION-headers" ]; then
-  make -C "$XNU_SRC" installhdrs \
+  make -C "$XNU_SRC" installhdrs "${HOST_ARGS[@]}" \
     SDKROOT=macosx ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=BCM2837 KERNEL_CONFIGS=DEVELOPMENT \
     RC_DARWIN_KERNEL_VERSION="$XNU_DARWIN_VERSION" RC_ProjectSourceVersion="$XNU_VERSION" \
-    MAKEJOBS=-j"$JOBS" \
     OBJROOT="$BUILD/xnu/obj" SYMROOT="$BUILD/xnu/sym" DSTROOT="$FAKEROOT"
   touch "$FAKEROOT/.xnu-$XNU_VERSION-headers"
 fi
 
+if [[ $(uname -s) == Linux ]]; then
+  source "$ROOT/tools/linux/runtime.sh"
+else
 # 3. Build libfirehose_kernel.a from libdispatch.
 if [ ! -f "$FAKEROOT/usr/local/lib/kernel/libfirehose_kernel.a" ]; then
   echo "== [3/6] Building libfirehose_kernel.a"
@@ -173,11 +188,17 @@ PY
   fi
 fi
 
+fi
+
 # Shared XNU make invocation for 16 KiB ARM64e macOS target.
 EXTRA_CFLAGS="-Wno-reserved-identifier -Wno-pre-c11-compat -Wno-missing-designated-field-initializers -Wno-suggest-override -Wno-unnecessary-virtual-specifier -Wno-suggest-destructor-override -Wno-ms-bitfield-padding -DXNU_ARM64_16K_PAGES=1 -DXNU_NATIVE_PAN=1 -DXNU_SOURCE_CORECRYPTO14=1"
 
+if [[ $(uname -s) == Linux ]]; then
+  EXTRA_CFLAGS+=" -Wno-shadow-header -Wno-unsafe-buffer-usage -Wno-lifetime-safety-intra-tu-suggestions -Wno-lifetime-safety-intra-tu-constructor-suggestions"
+fi
+
 run_xnu_make() {
-  make -C "$XNU_SRC" build \
+  make -C "$XNU_SRC" build "${HOST_ARGS[@]}" \
     SDKROOT=iphoneos ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=BCM2837 KERNEL_CONFIGS=DEVELOPMENT \
     ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG="$XNU_ARCH" \
     ARM64_LARGE_MEMORY=1 \
@@ -187,7 +208,6 @@ run_xnu_make() {
     RC_DARWIN_KERNEL_VERSION="$XNU_DARWIN_VERSION" RC_ProjectSourceVersion="$XNU_VERSION" \
     BUILD_LTO=0 BOUND_CHECKS=0 UBSAN_MINIMAL_RUNTIME=DEBUG BUILD_WERROR=0 \
     XNU_KERNEL_CHAINED_FIXUPS=1 \
-    MAKEJOBS=-j"$JOBS" \
     CFLAGS_EXTRA="$EXTRA_CFLAGS" \
     copyio.o_CFLAGS_ADD=-march=armv8.1-a \
     pcb.o_CFLAGS_ADD=-march=armv8.1-a \
